@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="format-detection" content="telephone=no,email=no,address=no">
+  <meta name="theme-color" content="#0a111b">
+  <title>Rusty Portal</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/portal.css">
+  <script defer src="/portal.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="14" height="20" rx="4"/><path d="M7 18h2m3-6h10m-4-4 4 4-4 4"/></svg>
+      Portal
+    </div>
+    <span id="link" role="status">Connecting</span>
+    <button class="quiet" id="leave" hidden>End</button>
+  </header>
+  <main>
+    <section id="join" class="card">
+      <div class="eyebrow">Rusty Portal · Local session</div>
+      <h1 id="join-title">Connecting to your PC</h1>
+      <p id="join-note">Keep this page open while Portal checks the invitation.</p>
+      <output id="check" hidden></output>
+      <p class="fine">Use a trusted Wi-Fi network. This link uses local HTTP, not encrypted HTTPS.</p>
+      <noscript>Enable JavaScript, then scan a new QR code on the PC.</noscript>
+    </section>
+    <div id="tools" hidden>
+      <section id="capture">
+        <h1 id="capture-title">Document camera</h1>
+        <p id="capture-help"></p>
+        <div class="row picks">
+          <label class="button primary">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>
+            Take photo
+            <input type="file" id="camera" accept="image/*" capture="environment">
+          </label>
+          <label class="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 3 3 4-5 6 7"/></svg>
+            Choose file
+            <input type="file" id="library" accept="image/*">
+          </label>
+        </div>
+        <div class="card">
+          <div id="empty">
+            <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M4 18V8a4 4 0 0 1 4-4h10M46 4h10a4 4 0 0 1 4 4v10M60 46v10a4 4 0 0 1-4 4H46M18 60H8a4 4 0 0 1-4-4V46"/><rect x="19" y="15" width="26" height="34" rx="3"/><path d="M25 25h14m-14 7h14m-14 7h9"/></svg>
+            <strong>Your image will appear here</strong>
+            <span>Review and crop before sending.</span>
+          </div>
+          <div id="editor" hidden>
+            <div class="row details">
+              <span class="eyebrow" id="selection"></span>
+              <button id="reset" class="quiet">Full frame</button>
+              <button id="rotate" class="quiet">Rotate 90°</button>
+            </div>
+            <canvas id="preview" aria-label="Photo preview with draggable crop corners"></canvas>
+            <p class="fine">Drag a corner to crop or drag inside to move the selection.</p>
+            <label id="filter-row" class="row">
+              Scan finish
+              <select id="filter">
+                <option value="paper">Clean paper</option>
+                <option value="mono">Black &amp; white</option>
+                <option value="color">Original color</option>
+              </select>
+            </label>
+            <button class="primary wide" id="send">Send photo to PC</button>
+            <button class="quiet wide" id="discard">Remove from phone preview</button>
+          </div>
+        </div>
+        <div class="card result" id="result" hidden>
+          <div class="eyebrow" id="format"></div>
+          <output id="value"></output>
+          <p class="fine">Text only · Check before using. Nothing opens automatically.</p>
+        </div>
+      </section>
+
+      <section id="tablet" hidden>
+        <h1>Drawing tablet</h1>
+        <p>Sign or sketch below. Your PC sees the canvas as you draw. Turn the phone sideways for more room.</p>
+        <div class="card pad">
+          <div class="row tools">
+            <div id="colors" role="group" aria-label="Ink color">
+              <button data-ink="#152033" aria-label="Navy" aria-pressed="true"></button>
+              <button data-ink="#2063cc" aria-label="Blue" aria-pressed="false"></button>
+              <button data-ink="#007b64" aria-label="Teal" aria-pressed="false"></button>
+              <button data-ink="#c13549" aria-label="Red" aria-pressed="false"></button>
+            </div>
+            <select id="width" aria-label="Line width">
+              <option value="4">Fine</option>
+              <option value="8" selected>Pen</option>
+              <option value="18">Bold</option>
+            </select>
+          </div>
+          <canvas id="ink" width="1280" height="640" aria-label="Draw with your finger or stylus"></canvas>
+          <div class="row details">
+            <span class="eyebrow" id="ink-note" role="status">Ready</span>
+            <button class="quiet" id="undo">Undo</button>
+            <button class="quiet" id="clear">Clear</button>
+          </div>
+          <button id="keep" class="primary wide" disabled>Keep a snapshot on PC</button>
+          <p class="fine">Live ink changes with the canvas. Keep a snapshot before clearing to preserve a transparent PNG in Captures.</p>
+        </div>
+      </section>
+
+      <section id="remote" hidden>
+        <h1>Remote</h1>
+        <p>Enable each set of keys in Controls on your PC.</p>
+        <div class="card">
+          <h2>Presentation</h2>
+          <p id="slide-info" class="fine">Disabled on PC</p>
+          <div class="row slides">
+            <button id="previous" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
+              Previous
+            </button>
+            <button id="next" class="primary" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+              Next
+            </button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Media deck</h2>
+          <p id="deck-info" class="fine">Disabled on PC</p>
+          <div id="deck"></div>
+        </div>
+      </section>
+
+      <nav aria-label="Phone tools">
+        <button data-tool="photo" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>
+          Photo
+        </button>
+        <button data-tool="scan" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h4M3 16v4h4m14-4v4h-4m4-12V4h-4M4 12h16M9 8h6m-6 8h6"/></svg>
+          Scan
+        </button>
+        <button data-tool="tablet" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12 4 4-12 12H4zm9-9 4 4M12 20h8"/></svg>
+          Tablet
+        </button>
+        <button data-tool="code" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16M7 4v16m4-16v16m2-16v16m4-16v16m4-16v16"/></svg>
+          Codes
+        </button>
+        <button data-tool="remote" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+          Remote
+        </button>
+      </nav>
+    </div>
+  </main>
+  <div id="feedback" role="status" hidden></div>
+</body>
+</html>
