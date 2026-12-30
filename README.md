@@ -1,8 +1,25 @@
-# Rusty Portal
+<p align="center"><img src="docs/images/banner.svg" width="100%" alt="Rusty Portal: Use a phone as a local companion without an app"></p>
+<h1 align="center"><img src="docs/images/icon.svg" width="40" height="40" align="middle" alt=""> Rusty Portal</h1>
+<p align="center"><a href="#windows-downloads">Install</a> &middot; <a href="#connect">Connect</a> &middot; <a href="#pc-shortcuts">Shortcuts</a> &middot; <a href="#limits-and-privacy">Privacy</a> &middot; <a href="#build">Build</a> &middot; <a href="https://github.com/rusty-win-tools/Portal/blob/main/docs/images/icon.ico?raw=true">Windows icon</a></p>
 
-![Rusty Portal](docs/images/banner.svg)
+Use a phone as a document camera, scanner, drawing tablet, code reader or small remote for a Windows PC.
 
-Use a phone as a document camera, scanner, drawing tablet, code reader or small remote for a Windows PC. [Download the latest release](https://github.com/rusty-win-tools/Portal/releases/latest) and run `Portal.exe`. The phone interface is built into the executable. No phone app, account, cloud relay, CDN or installation is required.
+## Windows downloads
+
+Sign in to GitHub with access to this repository. Check **Settings > System > About > System type** if you're unsure which file to use.
+
+| Your PC | Installer | Portable |
+| --- | --- | --- |
+| Intel or AMD (x64) | [Install x64](https://github.com/rusty-win-tools/Portal/releases/latest/download/Portal-windows-x64.msi) | [x64 ZIP](https://github.com/rusty-win-tools/Portal/releases/latest/download/Portal-windows-x64.zip) |
+| Windows on Arm (ARM64) | [Install ARM64](https://github.com/rusty-win-tools/Portal/releases/latest/download/Portal-windows-arm64.msi) | [ARM64 ZIP](https://github.com/rusty-win-tools/Portal/releases/latest/download/Portal-windows-arm64.zip) |
+
+- **Installer:** Close the app before updating. Run the MSI, then open **Rusty Portal** from Start. It installs for your account only. Uninstall in **Settings > Apps** without removing your data or portable copies.
+- **Portable:** Extract the ZIP to a folder and run `Portal.exe`. No setup is required.
+
+The [latest release](https://github.com/rusty-win-tools/Portal/releases/latest) includes standalone executables and checksums.
+To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt` (portable files) or `MSI-SHA256SUMS.txt` (installers).
+
+The phone interface is built into the executable. No phone app, account, cloud relay, CDN or separate installation is required.
 
 ## Connect
 
@@ -47,3 +64,16 @@ cargo test --locked
 ```
 
 The tests use synthetic images, in-memory HTTP and a loopback-only listener with a recording key sink. They do not bind a LAN adapter, send real system keys or require a phone. Check camera capture, Wi-Fi reachability and slideshow behavior on the intended devices.
+
+### Build the Windows installer
+
+From the repository root in PowerShell 7.3 or later, with the .NET 8 SDK or newer:
+
+```powershell
+.\release.ps1 -Architecture x64
+.\installer\build.ps1 -Architecture x64
+```
+
+Use `arm64` in both commands for Windows on Arm. The installer script restores WiX 5.0.2
+in a temporary folder and checks the packaged executable against the ZIP before writing
+the MSI to `dist`.
