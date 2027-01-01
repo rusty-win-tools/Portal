@@ -360,7 +360,7 @@ impl Engine {
             .open(crate::data_dir()?.join("session.lock"))?;
         lease
             .try_lock()
-            .context("Another preview window is hosting a session.")?;
+            .context("Another Portal window is hosting a session.")?;
         control::set_window_pid(pid);
         let deck = self.layout()?;
         let server = Server::open(

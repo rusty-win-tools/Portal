@@ -19,16 +19,17 @@ public sealed partial class MainWindow
 
     private static StackPanel PortalStack(params UIElement[] children)
     {
-        var stack = new StackPanel { Spacing = 12 };
+        var stack = new StackPanel { Spacing = 10 };
         foreach (var child in children) stack.Children.Add(child);
         return stack;
     }
 
-    private static StackPanel PortalRow(params UIElement[] children)
+    private static TextBlock PortalNote(string text = "")
     {
-        var row = PortalStack(children);
-        row.Orientation = Orientation.Horizontal;
-        return row;
+        var note = Caption(text);
+        note.TextWrapping = TextWrapping.Wrap;
+        note.TextTrimming = TextTrimming.None;
+        return note;
     }
 
     private static TextBlock PortalText(string text = "") => new()
@@ -65,16 +66,19 @@ public sealed partial class MainWindow
 
     private sealed class PortalImage(bool live)
     {
-        internal readonly Image Image = new() { Stretch = Stretch.Uniform, MaxHeight = 410 };
+        internal readonly Image Image = new() { Stretch = Stretch.Uniform };
         internal readonly Border Frame = new() { CornerRadius = new CornerRadius(6) };
-        internal readonly TextBlock Title = Heading(live ? "Live tablet" : "Your captures");
-        internal readonly TextBlock Hint = PortalText(live ?
-            "Draw on the paired phone. A snapshot keeps this frame even if you continue drawing." :
-            "Send a photo, scan or drawing from your paired phone. Up to six captures stay in memory.");
+        internal readonly TextBlock Title = Heading("");
+        internal readonly Border Empty = live
+            ? RustyUi.Empty("\uE70F", "Waiting for ink", "Draw on the paired phone. Keep a snapshot to preserve a frame in Captures as you continue drawing.")
+            : RustyUi.Empty("\uE91B", "No captures yet", "Send a photo, scan or drawing from the paired phone. Up to six captures stay in memory.");
+        internal readonly TextBlock Hint = PortalNote(live
+            ? "Keep a snapshot to preserve this frame in Captures, even as you continue drawing." : "");
         internal readonly TextBox Name = new() { Header = "New file name after Portal-", MaxLength = 128 };
-        internal readonly ComboBox Format = new() { Header = "File type", MinWidth = 110 };
+        internal readonly ComboBox Format = new() { Header = "File type", HorizontalAlignment = HorizontalAlignment.Stretch };
         internal readonly ScrollViewer Page = new();
-        internal readonly StackPanel Actions = PortalStack();
+        internal readonly StackPanel Workspace = PortalStack();
+        internal Button? UseLast;
         internal readonly TextBlock LastExport = PortalText();
         internal readonly Dictionary<long, (string Name, int Format)> Edits = [];
         internal readonly ProgressBar Busy = new() { IsIndeterminate = true, Visibility = Visibility.Collapsed };
@@ -90,16 +94,17 @@ public sealed partial class MainWindow
             {
                 Image.Source = null;
                 Id = Loading = 0;
-                Actions.Visibility = Busy.Visibility = Visibility.Collapsed;
-                Title.Text = live ? "Waiting for ink" : "Your captures";
+                Workspace.Visibility = Busy.Visibility = Visibility.Collapsed;
+                Empty.Visibility = Visibility.Visible;
+                Title.Text = "";
                 return;
             }
             long id = picture.GetProperty("id").GetInt64();
             if (id == Id || id == Loading) return;
             Loading = id;
-            if (!live)
+            if (!live || Id == 0)
             {
-                Actions.Visibility = Visibility.Collapsed;
+                Empty.Visibility = Workspace.Visibility = Visibility.Collapsed;
                 Busy.Visibility = Visibility.Visible;
                 Image.Source = null;
                 Id = 0;
@@ -110,9 +115,10 @@ public sealed partial class MainWindow
                 if (Loading != id || Saving) return;
                 string title = Field(picture, "title");
                 if (!live && title == "Live tablet") title = "Drawing";
-                Title.Text = $"{title}   ·   {Field(picture, "dimensions")}";
+                Title.Text = $"{(live ? "Drawing" : title)}   ·   {Field(picture, "dimensions")}";
                 Image.Source = preview;
                 bool ink = picture.GetProperty("ink").GetBoolean();
+                // The drawing surface mirrors the phone's paper; exported ink stays transparent.
                 Frame.Background = ink ? new SolidColorBrush(Microsoft.UI.Colors.White) : null;
                 if (!live || Id == 0)
                 {
@@ -122,7 +128,8 @@ public sealed partial class MainWindow
                     Format.SelectedIndex = edit.Item2;
                 }
                 Id = id;
-                Actions.Visibility = Visibility.Visible;
+                Empty.Visibility = Visibility.Collapsed;
+                Workspace.Visibility = Visibility.Visible;
             }
             finally
             {
@@ -130,6 +137,7 @@ public sealed partial class MainWindow
                 {
                     Loading = 0;
                     Busy.Visibility = Visibility.Collapsed;
+                    Empty.Visibility = ShowIf(Id == 0);
                 }
             }
         }
@@ -138,38 +146,58 @@ public sealed partial class MainWindow
     private void BuildPages()
     {
         var adapter = new ComboBox { Header = "Private IPv4 adapter", PlaceholderText = "Choose the network used by your phone", HorizontalAlignment = HorizontalAlignment.Stretch };
-        var adapterNote = PortalText("List local adapters, then choose Wi-Fi or Ethernet. Only the selected address will listen.");
+        var adapterNote = PortalNote("List local adapters, then choose Wi-Fi or Ethernet. Only the selected address will listen.");
         var status = Heading("Offline");
+        status.TextWrapping = TextWrapping.Wrap;
         var explanation = PortalText("No listening port. Start only on a trusted private network.");
-        var duration = Caption("");
+        var duration = PortalNote();
+        duration.Visibility = Visibility.Collapsed;
         var upload = new ProgressBar { IsIndeterminate = true, Visibility = Visibility.Collapsed };
         var countdown = new ProgressBar { Maximum = 120, Visibility = Visibility.Collapsed };
+        AutomationProperties.SetName(upload, "Receiving from phone");
+        AutomationProperties.SetName(countdown, "Time left to pair");
         var qr = new Image { MaxWidth = 282, MaxHeight = 282, Stretch = Stretch.Uniform, Visibility = Visibility.Collapsed };
         AutomationProperties.SetName(qr, "Private pairing QR code");
         var digits = PortalText();
-        digits.FontSize = 38;
+        digits.FontSize = 26;
+        digits.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        digits.CharacterSpacing = 100;
+        digits.TextAlignment = TextAlignment.Center;
         var offline = PortalStack();
         var review = PortalStack();
+        var linkedTools = PortalStack();
+        var inbox = PortalText();
         var disconnect = new List<Button>();
         var photos = new PortalImage(false);
         var tablet = new PortalImage(true);
         var picker = new ComboBox { Header = "Captures", HorizontalAlignment = HorizontalAlignment.Stretch };
         var prevCapture = IconButton("\uE76B", "Previous capture");
         var nextCapture = IconButton("\uE76C", "Next capture");
+        prevCapture.VerticalAlignment = nextCapture.VerticalAlignment = VerticalAlignment.Bottom;
         var navigation = Row(prevCapture, picker, nextCapture);
         var liveLayout = PortalText();
         var exportList = PortalStack();
         var exportRows = new List<(long Id, string Path, string Time)>();
-        var exportPanel = new Expander { Header = "Exports this session", Content = exportList, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var code = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 115, MaxHeight = 380 };
+        var exportPanel = new Expander
+        {
+            Header = "Exports this session", Content = new ScrollViewer { Content = exportList, MaxHeight = 330 },
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
+        };
+        var code = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 165, MaxHeight = 440 };
         AutomationProperties.SetName(code, "Latest code text");
-        var codeTitle = Heading("Waiting for a code");
+        var codeTitle = Heading("");
+        var codeEmpty = RustyUi.Empty("\uE8C8", "Waiting for a code",
+            "On the paired phone, photograph one QR or linear barcode with a clear border.");
         var codeActions = PortalStack();
         var codePage = new ScrollViewer();
         var permissions = Heading("Remote controls locked");
+        permissions.TextWrapping = TextWrapping.Wrap;
         var detail = PortalText();
+        var lastKey = RustyUi.Cell("");
+        var keyCount = RustyUi.Cell("", numeric: true);
         var keys = PortalStack();
         var deck = new ComboBox[6];
+        var layoutState = PortalNote("Reading saved assignments…");
         var controlsPage = new ScrollViewer();
         JsonElement[] networks = [], captures = [];
         JsonElement ink = default, displayedCode = default;
@@ -180,6 +208,20 @@ public sealed partial class MainWindow
 
         bool LayoutChanged() => slotIds.Length > 0 && deck.Where((item, index) =>
             item.SelectedIndex >= 0 && slotIds[item.SelectedIndex] != saved[index]).Any();
+
+        void DescribeLayout()
+        {
+            if (savingLayout || slotIds.Length == 0 || deck.Any(item => item.SelectedIndex < 0)) return;
+            layoutState.Text = LayoutChanged()
+                ? "Unsaved changes. Apply for this session or save the assignments."
+                : "Showing saved assignments. Permissions are never saved.";
+        }
+
+        Button PageLink(string label, int page) => ActionButton(label, () =>
+        {
+            GoTo(page);
+            return Task.CompletedTask;
+        });
 
         CanClosePreviewAsync = async () =>
         {
@@ -195,9 +237,10 @@ public sealed partial class MainWindow
         async Task LoadCode()
         {
             codeActions.Visibility = ShowIf(hasCode);
+            codeEmpty.Visibility = ShowIf(!hasCode);
             if (!hasCode)
             {
-                codeTitle.Text = "Waiting for a code";
+                codeTitle.Text = "";
                 code.Text = "";
                 displayedCode = default;
                 return;
@@ -214,6 +257,7 @@ public sealed partial class MainWindow
         {
             string? lastPath = exportRows.FirstOrDefault(row => row.Id == pane.Id).Path;
             pane.LastExport.Text = lastPath == null ? "No saved copy of this frame in session history." : $"Last saved: {lastPath}";
+            if (pane.UseLast is { } useLast) useLast.Visibility = ShowIf(exportRows.Count > 0);
         }
 
         async Task LoadCapture()
@@ -249,14 +293,16 @@ public sealed partial class MainWindow
                 picker.SelectedIndex = keep < 0 ? captures.Length - 1 : keep;
                 navigation.Visibility = ShowIf(captures.Length > 0);
                 photos.Hint.Text = captures.Length == 6 ? "Captures full. Save and remove one before receiving another." :
-                    captures.Length > 0 ? "← / → to browse. Ctrl+S saves a new PNG. Delete requests removal." :
-                    "Send a photo, scan or drawing from your paired phone. Up to six captures stay in memory.";
+                    "Use ← / → to browse. Delete requests removal.";
                 selecting = false;
                 if (added) Notify($"New capture · {captures.Length} of 6 in memory.", InfoBarSeverity.Success);
                 if (photos.Page.Visibility == Visibility.Visible || captures.Length == 0) await LoadCapture();
             }
             ink = gallery.GetProperty("tablet");
             hasCode = gallery.GetProperty("hasCode").GetBoolean();
+            inbox.Text = $"{captures.Length} of 6 captures in memory" +
+                (ink.ValueKind == JsonValueKind.Object ? "   ·   Drawing ready" : "") +
+                (hasCode ? "   ·   Code ready" : "");
             string notice = Field(gallery, "notice");
             if (notice == "Code") Notify("Code received. Open Code reader for plain text.");
             if (tablet.Page.Visibility == Visibility.Visible) await LoadTablet();
@@ -273,6 +319,8 @@ public sealed partial class MainWindow
             foreach (var button in disconnect) button.Visibility = ShowIf(!off);
             offline.Visibility = ShowIf(off);
             review.Visibility = ShowIf(waiting);
+            linkedTools.Visibility = ShowIf(linked);
+            duration.Visibility = ShowIf(!off);
             qr.Visibility = ShowIf(stage == "inviting");
             if (stage != "inviting") qr.Source = null;
             countdown.Visibility = ShowIf(stage is "inviting" or "waiting");
@@ -286,10 +334,15 @@ public sealed partial class MainWindow
             liveLayout.Text = linked ? "Phone layout: " + string.Join(" · ", state.GetProperty("deck").EnumerateArray().Select(item => item.GetString())) : "";
             presentation.Content = slides ? "Lock presentation" : "Enable presentation";
             mediaDeck.Content = media ? "Lock media deck" : "Enable media deck";
-            permissions.Text = !linked ? "Approve a phone to enable controls" :
-                $"Slides {(slides ? "on" : "off")}   ·   Media {(media ? "on" : "off")}";
-            detail.Text = linked ? $"Phone: {peer}   ·   Keys sent: {state.GetProperty("actions").GetInt32()}   ·   Last key: {Field(state, "last")}" :
-                "Both permissions reset on every disconnect.";
+            permissions.Text = !linked ? "Remote controls locked" :
+                $"Presentation {(slides ? "on" : "off")}   ·   Media {(media ? "on" : "off")}";
+            detail.Text = linked ? $"Phone: {peer}" :
+                "Approve a phone to enable controls. Both permissions reset on every disconnect.";
+            if (linked)
+            {
+                keyCount.Text = $"{state.GetProperty("actions").GetInt32():N0}";
+                lastKey.Text = Field(state, "last") is { Length: > 0 } key ? key : "None yet";
+            }
             if (off)
             {
                 session = 0;
@@ -390,7 +443,11 @@ public sealed partial class MainWindow
                 ShowExportHistory();
             }));
             foreach (var row in exportRows)
-                exportList.Children.Add(Row(Caption(row.Time), PortalText(row.Path), ActionButton("Copy path", () => CopyPortalText(row.Path))));
+            {
+                var time = RustyUi.Cell(row.Time, numeric: true, muted: true);
+                time.Width = 80;
+                exportList.Children.Add(Row(time, PortalText(row.Path), ActionButton("Copy path", () => CopyPortalText(row.Path))));
+            }
             ShowExport(photos);
             ShowExport(tablet);
         }
@@ -470,13 +527,19 @@ public sealed partial class MainWindow
         void SetUpImage(PortalImage pane, bool live)
         {
             AutomationProperties.SetName(pane.Image, live ? "Latest tablet drawing" : "Selected capture");
+            AutomationProperties.SetName(pane.Busy, "Loading or saving image");
             pane.Frame.Child = pane.Image;
             var fit = new CheckBox { Content = "Fit width" };
-            fit.Click += (_, _) => pane.Image.MaxHeight = fit.IsChecked == true ? double.PositiveInfinity : 410;
-            pane.Actions.Children.Add(Row(pane.Format, pane.Name, fit));
-            var buttons = PortalRow(ActionButton("Save to folder", () => Export(pane), true),
-                ActionButton("Use last folder", () => Export(pane, useLast: true)));
-            buttons.Children.Add(ActionButton(live ? "Keep snapshot" : "Remove capture", live ? Snapshot : Remove));
+            void FitImage() => pane.Image.MaxHeight = fit.IsChecked == true
+                ? double.PositiveInfinity : Math.Clamp(pane.Page.ActualHeight - (live ? 155 : 195), 250, 1200);
+            fit.Click += (_, _) => FitImage();
+            pane.Page.SizeChanged += (_, _) => FitImage();
+            FitImage();
+            var useLast = ActionButton("Use last folder", () => Export(pane, useLast: true));
+            useLast.Visibility = Visibility.Collapsed;
+            pane.UseLast = useLast;
+            var buttons = RustyUi.Toolbar(ActionButton("Save to folder", () => Export(pane), true), useLast);
+            var frameAction = ActionButton(live ? "Keep snapshot" : "Remove capture", live ? Snapshot : Remove);
             var menu = new MenuFlyout();
             void MenuEntry(string label, Func<Task> action)
             {
@@ -488,15 +551,25 @@ public sealed partial class MainWindow
             MenuEntry(live ? "Keep snapshot" : "Remove capture", live ? Snapshot : Remove);
             pane.Image.ContextFlyout = menu;
             Shortcut(pane.Page, VirtualKey.S, VirtualKeyModifiers.Control, () => Export(pane, png: true));
-            pane.Actions.Children.Add(buttons);
-            pane.Actions.Children.Add(pane.LastExport);
-            pane.Actions.Visibility = Visibility.Collapsed;
-            var panel = PortalStack(pane.Title, pane.Hint);
-            if (!live) panel.Children.Add(navigation);
-            panel.Children.Add(pane.Frame);
-            panel.Children.Add(pane.Busy);
-            panel.Children.Add(pane.Actions);
-            var content = PortalStack(Card(panel), PortalText("Choose an ordinary local disk folder. Exports use a new file only. Ink keeps transparency in PNG. Save before closing."));
+            var preview = PortalStack();
+            if (live) preview.Children.Add(pane.Title);
+            preview.Children.Add(RustyUi.Toolbar(fit, frameAction));
+            preview.Children.Add(pane.Frame);
+            preview.Children.Add(pane.Hint);
+            var imageCard = Card(preview);
+            var saveCard = Card(PortalStack(Heading("Save a copy"),
+                RustyUi.Pair(pane.Name, pane.Format, 380, 2.3), buttons,
+                PortalNote("Ctrl+S saves a new PNG. Ink keeps its transparency."),
+                RustyUi.Inset(pane.LastExport),
+                PortalNote("Choose a local disk folder. Existing files are never replaced. Save before closing.")));
+            imageCard.VerticalAlignment = saveCard.VerticalAlignment = VerticalAlignment.Top;
+            pane.Workspace.Children.Add(RustyUi.Pair(imageCard, saveCard, 760, 1.65));
+            pane.Workspace.Visibility = Visibility.Collapsed;
+            var content = PortalStack();
+            if (!live) content.Children.Add(navigation);
+            content.Children.Add(pane.Busy);
+            content.Children.Add(pane.Empty);
+            content.Children.Add(pane.Workspace);
             if (!live) content.Children.Add(exportPanel);
             pane.Page.Content = content;
         }
@@ -535,7 +608,7 @@ public sealed partial class MainWindow
                 SelectLayout(saved);
                 if (reload) Notify("Saved assignments reloaded. An active phone layout is unchanged.");
             }
-            finally { savingLayout = false; }
+            finally { savingLayout = false; DescribeLayout(); }
         }
 
         async Task SaveLayout()
@@ -553,7 +626,7 @@ public sealed partial class MainWindow
                 saved = choices;
                 Notify("Saved the six assignments, not the permissions.", InfoBarSeverity.Success);
             }
-            finally { savingLayout = false; }
+            finally { savingLayout = false; DescribeLayout(); }
         }
 
         async Task UseLayout()
@@ -570,6 +643,7 @@ public sealed partial class MainWindow
         Button DisconnectButton()
         {
             var button = ActionButton("Disconnect", Stop);
+            ToolTipService.SetToolTip(button, "Disconnect immediately (Ctrl+D)");
             button.Visibility = Visibility.Collapsed;
             disconnect.Add(button);
             return button;
@@ -579,18 +653,29 @@ public sealed partial class MainWindow
         var disconnectKey = new KeyboardAccelerator { Key = VirtualKey.D, Modifiers = VirtualKeyModifiers.Control };
         disconnectKey.Invoked += async (_, args) => { args.Handled = true; await GuardAsync(Stop); };
         Root.KeyboardAccelerators.Add(disconnectKey);
+        var listAdapters = ActionButton("List adapters", Adapters);
+        ToolTipService.SetToolTip(listAdapters, "Refresh local adapters (Ctrl+R)");
+        var showQr = ActionButton("Show pairing QR", Pair, true);
+        showQr.IsEnabled = false;
+        adapter.SelectionChanged += (_, _) => showQr.IsEnabled = adapter.SelectedIndex >= 0;
         offline.Children.Add(adapterNote);
         offline.Children.Add(adapter);
-        offline.Children.Add(PortalRow(ActionButton("List adapters", Adapters), ActionButton("Show pairing QR", Pair, true)));
+        offline.Children.Add(RustyUi.Toolbar(listAdapters, showQr));
         review.Visibility = Visibility.Collapsed;
-        review.Children.Add(digits);
-        review.Children.Add(PortalRow(ActionButton("Digits match", Approve, true), ActionButton("Decline and stop", Stop)));
+        review.Children.Add(RustyUi.Inset(digits));
+        review.Children.Add(RustyUi.Toolbar(ActionButton("Digits match", Approve, true), ActionButton("Decline and stop", Stop)));
+        linkedTools.Visibility = Visibility.Collapsed;
+        linkedTools.Children.Add(RustyUi.Inset(inbox));
+        linkedTools.Children.Add(RustyUi.Toolbar(PageLink("Review captures", 1), PageLink("Review controls", 4)));
+        var pairingCard = Card(PortalStack(status, explanation, offline, qr, review, duration, countdown, upload, linkedTools));
+        var networkCard = Card(PortalStack(Heading("Trusted private networks only"),
+            PortalText("Pairing uses HTTP, not encryption. Keep the QR private and never forward the port."),
+            PortalText("The phone can send still photos, scans, tablet drawings and codes. Review locally before saving. Remote controls start locked."),
+            RustyUi.Inset(PortalNote("Keep the phone page open. Ctrl+D disconnects immediately without deleting your local work."))));
+        pairingCard.VerticalAlignment = networkCard.VerticalAlignment = VerticalAlignment.Top;
         var connection = new ScrollViewer
         {
-            Content = PortalStack(Card(PortalStack(status, explanation, offline, qr, review, duration, countdown, upload)),
-                Card(PortalStack(Heading("Trusted private networks only"),
-                    PortalText("Pairing is not encryption. Use a trusted network, never forward the port, and keep the phone page open. Remote controls start locked."),
-                    PortalText("The phone can send still photos, scans, tablet drawings and codes. Review locally before saving. Ctrl+D disconnects immediately.")))),
+            Content = RustyUi.Pair(pairingCard, networkCard, 700, 1.35)
         };
         SetUpImage(photos, false);
         SetUpImage(tablet, true);
@@ -604,48 +689,53 @@ public sealed partial class MainWindow
         Shortcut(connection, VirtualKey.R, VirtualKeyModifiers.Control, () => stage == "offline" ? Adapters() : Task.CompletedTask);
         Task CopyCode() => displayedCode.ValueKind == JsonValueKind.Object ? CopyPortalText(Field(displayedCode, "text")) : Task.CompletedTask;
         Shortcut(codePage, VirtualKey.C, VirtualKeyModifiers.Control, CopyCode);
-        codeActions.Children.Add(code);
-        codeActions.Children.Add(PortalRow(ActionButton("Copy text", CopyCode, true), ActionButton("Clear result", async () =>
+        var codeButtons = RustyUi.Toolbar(ActionButton("Copy text", CopyCode, true), ActionButton("Clear result", async () =>
         {
             if (displayedCode.ValueKind != JsonValueKind.Object) return;
             var reading = displayedCode;
             if (!await ConfirmAsync("Clear this reading?", "The current plain-text result will be removed from Portal. The clipboard will not be changed.", "Clear")) return;
             await CallAsync(new { op = "clearCode", reading });
             await Refresh();
-        })));
-        codePage.Content = Card(PortalStack(codeTitle, codeActions,
-            PortalText("On the paired phone, photograph one QR or linear barcode with a clear border. Only the latest result is kept."),
-            PortalText("Treat this text as untrusted. Portal never follows links or runs scanned content.")));
+        }));
+        codeActions.Children.Add(Card(PortalStack(codeTitle, code, codeButtons)));
+        codeActions.Visibility = Visibility.Collapsed;
+        var codeHelp = Card(PortalStack(Heading("Plain text only"),
+            PortalText("Treat the result as untrusted. Portal never follows links or runs scanned content."),
+            PortalNote("Each new scan replaces the previous result. Ctrl+C copies the current text.")));
+        codeHelp.VerticalAlignment = VerticalAlignment.Top;
+        codePage.Content = RustyUi.Pair(PortalStack(codeEmpty, codeActions), codeHelp, 700, 1.65);
+
         presentation.Click += async (_, _) => await GuardAsync(() => Permissions(true));
         mediaDeck.Click += async (_, _) => await GuardAsync(() => Permissions(false));
         keys.Visibility = Visibility.Collapsed;
-        keys.Children.Add(PortalRow(presentation, mediaDeck));
+        keys.Children.Add(RustyUi.Toolbar(presentation, mediaDeck));
+        var recentKeys = PortalStack(
+            RustyUi.Cells((RustyUi.Cell("Last key", muted: true), 1.5), (RustyUi.Cell("Keys sent", true, true), 1)),
+            RustyUi.Cells((lastKey, 1.5), (keyCount, 1)));
+        recentKeys.Spacing = 3;
+        keys.Children.Add(RustyUi.Inset(recentKeys));
         keys.Children.Add(liveLayout);
         keys.Children.Add(ActionButton("Apply layout this session", UseLayout));
-        var positions = new Grid { RowSpacing = 10, ColumnSpacing = 16 };
-        positions.ColumnDefinitions.Add(new ColumnDefinition());
-        positions.ColumnDefinitions.Add(new ColumnDefinition());
         for (int i = 0; i < deck.Length; i++)
         {
-            if (i % 2 == 0) positions.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var slot = new ComboBox { Header = $"Slot {i + 1}", HorizontalAlignment = HorizontalAlignment.Stretch };
-            Grid.SetColumn(slot, i % 2);
-            Grid.SetRow(slot, i / 2);
+            slot.SelectionChanged += (_, _) => DescribeLayout();
             deck[i] = slot;
-            positions.Children.Add(slot);
         }
-        controlsPage.Content = PortalStack(Card(PortalStack(permissions, detail, keys,
-            PortalText("Presentation keys go to the foreground application. Focus your slideshow first. Media keys affect Windows and your active player."))),
-            Card(PortalStack(Heading("Media deck"), Caption("Apply for this session or save for next time. Access is never saved."), positions,
-                PortalRow(ActionButton("Save layout", SaveLayout, true), ActionButton("Revert edits", () =>
-                {
-                    if (saved.Length == deck.Length) SelectLayout(saved);
-                    return Task.CompletedTask;
-                }), ActionButton("Use defaults", () =>
-                {
-                    if (defaults.Length == deck.Length) SelectLayout(defaults);
-                    return Task.CompletedTask;
-                })), ActionButton("Reload saved layout", () => LoadLayout(true)))));
+        var accessCard = Card(PortalStack(permissions, detail, keys,
+            PortalNote("Presentation keys go to the foreground application. Focus your slideshow first. Media keys affect Windows and your active player.")));
+        var deckCard = Card(PortalStack(Heading("Media deck"), layoutState, RustyUi.Tiles(deck, 165, 2),
+            RustyUi.Toolbar(ActionButton("Save layout", SaveLayout, true), ActionButton("Revert edits", () =>
+            {
+                if (saved.Length == deck.Length) SelectLayout(saved);
+                return Task.CompletedTask;
+            }), ActionButton("Use defaults", () =>
+            {
+                if (defaults.Length == deck.Length) SelectLayout(defaults);
+                return Task.CompletedTask;
+            }), ActionButton("Reload saved layout", () => LoadLayout(true)))));
+        deckCard.VerticalAlignment = accessCard.VerticalAlignment = VerticalAlignment.Top;
+        controlsPage.Content = RustyUi.Pair(deckCard, accessCard, 730, 1.15);
         AddPage("Connection", "\uE701", connection, Refresh, DisconnectButton());
         AddPage("Captures", "\uE91B", photos.Page, LoadCapture, DisconnectButton());
         AddPage("Live tablet", "\uE70F", tablet.Page, LoadTablet, DisconnectButton());
