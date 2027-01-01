@@ -61,6 +61,13 @@ Media keys depend on Windows and the active player. Elevated or protected apps m
 
 **Ctrl+1–5** switches tools, **Ctrl+B** collapses the sidebar, **Ctrl+R** refreshes adapters while offline, and **Ctrl+D** disconnects. **Left/Right** browses captures, **Ctrl+S** saves a PNG, **Delete** requests removal and **Ctrl+C** copies the current code. Right-click a preview for actions.
 
+## App updates
+
+**App updates > Check for updates** compares this copy with the latest stable release on GitHub.
+Turn on **Check automatically** for daily checks while the app is open and an in-app notice for each new version.
+Checks are optional and off by default. They request only this app's public release address, never upload
+your files or install anything. Check preferences and results are saved locally.
+
 ## Worksets and offline guide
 
 Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
